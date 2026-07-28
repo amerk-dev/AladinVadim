@@ -1,0 +1,52 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: aladin_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aladin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aladin}
+      POSTGRES_DB: ${POSTGRES_DB:-aladin}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aladin}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    ports:
+      - "5432:5432"
+
+  backend:
+    build: ./backend
+    container_name: aladin_backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-aladin}:${POSTGRES_PASSWORD:-aladin}@db:5432/${POSTGRES_DB:-aladin}
+      # News analysis via AITUNNEL. Leave the key empty to use the heuristic analyzer.
+      AITUNNEL_API_KEY: ${AITUNNEL_API_KEY:-}
+      AITUNNEL_BASE_URL: ${AITUNNEL_BASE_URL:-https://api.aitunnel.ru/v1}
+      AITUNNEL_MODEL: ${AITUNNEL_MODEL:-gemma-4-26b-a4b-it}
+      SEED_ON_START: ${SEED_ON_START:-true}
+      CORS_ORIGINS: "*"
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE: /api
+    container_name: aladin_frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      # Keep in sync with README.md and start.bat.
+      - "8080:80"
+
+volumes:
+  pgdata:
